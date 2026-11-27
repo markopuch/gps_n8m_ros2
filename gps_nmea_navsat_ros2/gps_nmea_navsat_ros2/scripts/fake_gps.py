@@ -13,6 +13,7 @@ from __future__ import annotations
 import argparse
 import datetime as dt
 import math
+import os
 import sys
 import time
 
@@ -28,10 +29,23 @@ def build_arg_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         description="Generate fake NMEA GPS data and write it to stdout or a serial port."
     )
-    parser.add_argument(
+    output_group = parser.add_mutually_exclusive_group()
+    output_group.add_argument(
         "--port",
         default="",
-        help="Serial port or pyserial URL to write to. If omitted, writes to stdout.",
+        help=(
+            "Existing serial port or pyserial URL to write to (for example one end of a "
+            "socat pair that is still running). If omitted, writes to stdout."
+        ),
+    )
+    output_group.add_argument(
+        "--virtual",
+        default="",
+        metavar="PATH",
+        help=(
+            "Create a virtual serial port and expose it at PATH (no socat needed). "
+            "Open PATH from gps_viewer.py, gps_map_viewer.py or nmea_serial_node."
+        ),
     )
     parser.add_argument(
         "--baud",
@@ -223,11 +237,77 @@ def advance_position(
     )
 
 
-def open_output(port: str, baud: int):
+class VirtualSerialPort:
+    """Pseudo-terminal whose reader end is exposed through a symlink, like socat."""
+
+    def __init__(self, link_path: str) -> None:
+        import pty
+        import tty
+
+        self.link_path = os.path.abspath(link_path)
+        if os.path.exists(self.link_path) and not os.path.islink(self.link_path):
+            raise SystemExit(
+                f"{self.link_path} already exists and is not a symlink; choose another path."
+            )
+
+        self._master_fd, self._slave_fd = pty.openpty()
+        # Raw mode without echo, equivalent to socat's "pty,raw,echo=0".
+        tty.setraw(self._slave_fd)
+        os.set_blocking(self._master_fd, False)
+        self.device = os.ttyname(self._slave_fd)
+
+        # Replace a stale link left behind by a previous run.
+        if os.path.islink(self.link_path):
+            os.unlink(self.link_path)
+        os.symlink(self.device, self.link_path)
+
+    def discard_unread(self) -> None:
+        """Drop data nobody has read yet so a newly connected reader gets fresh fixes."""
+        import termios
+
+        termios.tcflush(self._slave_fd, termios.TCIFLUSH)
+
+    def write(self, data: bytes) -> None:
+        """Write data for the reader; drop it if the pseudo-terminal buffer is full."""
+        try:
+            os.write(self._master_fd, data)
+        except BlockingIOError:
+            pass
+
+    def flush(self) -> None:
+        """Match the serial API; os.write is unbuffered."""
+
+    def close(self) -> None:
+        """Remove the symlink and release the pseudo-terminal."""
+        try:
+            if os.path.islink(self.link_path) and os.readlink(self.link_path) == self.device:
+                os.unlink(self.link_path)
+        finally:
+            os.close(self._master_fd)
+            os.close(self._slave_fd)
+
+
+def open_output(port: str, baud: int, virtual_path: str = ""):
     """Open the output stream for generated NMEA data."""
+    if virtual_path:
+        output = VirtualSerialPort(virtual_path)
+        print(
+            f"Virtual serial port ready at {output.link_path} -> {output.device}. "
+            "Leave this running and open that path from the viewer or the ROS node.",
+            file=sys.stderr,
+        )
+        return output
     if not port:
         return sys.stdout
-    return serial.serial_for_url(port, baudrate=baud, timeout=1.0)
+    try:
+        return serial.serial_for_url(port, baudrate=baud, timeout=1.0)
+    except serial.SerialException as exc:
+        raise SystemExit(
+            f"Could not open {port}: {exc.strerror or exc}\n"
+            "If this is a socat virtual port, socat must keep running in another "
+            "terminal (see README), or use --virtual PATH so this script creates the "
+            "port itself."
+        ) from exc
 
 
 def write_sentence(output, sentence: str):
@@ -251,7 +331,7 @@ def main(args=None):
     if options.count < 0:
         parser.error("--count must be zero or a positive integer")
 
-    output = open_output(options.port, options.baud)
+    output = open_output(options.port, options.baud, options.virtual)
     latitude = options.lat
     longitude = options.lon
     cycle = 0
@@ -259,6 +339,8 @@ def main(args=None):
 
     try:
         while options.count == 0 or cycle < options.count:
+            if isinstance(output, VirtualSerialPort):
+                output.discard_unread()
             now = dt.datetime.now(dt.timezone.utc)
             if options.use_rmc:
                 sentences = [

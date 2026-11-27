@@ -24,7 +24,7 @@ El nodo `nmea_serial_node` publica estos topics:
 Para el nodo ROS 2:
 
 ```bash
-sudo apt install ros-humble-rclpy ros-humble-geometry-msgs ros-humble-sensor-msgs python3-serial
+sudo apt install ros-$ROS_DISTRO-rclpy ros-$ROS_DISTRO-geometry-msgs ros-$ROS_DISTRO-sensor-msgs python3-serial
 ```
 
 Para los scripts de visualización:
@@ -39,7 +39,7 @@ Desde la raíz del workspace:
 
 ```bash
 cd /home/utec/tesis_ws
-source /opt/ros/humble/setup.bash
+source /opt/ros/$ROS_DISTRO/setup.bash
 colcon build --packages-select gps_nmea_navsat_ros2
 source install/setup.bash
 ```
@@ -50,7 +50,7 @@ source install/setup.bash
 
 ```bash
 cd /home/utec/tesis_ws
-source /opt/ros/humble/setup.bash
+source /opt/ros/$ROS_DISTRO/setup.bash
 source install/setup.bash
 ros2 run gps_nmea_navsat_ros2 nmea_serial_node
 ```
@@ -59,7 +59,7 @@ ros2 run gps_nmea_navsat_ros2 nmea_serial_node
 
 ```bash
 cd /home/utec/tesis_ws
-source /opt/ros/humble/setup.bash
+source /opt/ros/$ROS_DISTRO/setup.bash
 source install/setup.bash
 ros2 run gps_nmea_navsat_ros2 nmea_serial_node --ros-args -p port:=/dev/ttyUSB0 -p baud:=4800 -p frame_id:=gps -p use_rmc:=false
 ```
@@ -68,7 +68,7 @@ ros2 run gps_nmea_navsat_ros2 nmea_serial_node --ros-args -p port:=/dev/ttyUSB0 
 
 ```bash
 cd /home/utec/tesis_ws
-source /opt/ros/humble/setup.bash
+source /opt/ros/$ROS_DISTRO/setup.bash
 source install/setup.bash
 ros2 launch gps_nmea_navsat_ros2 nmea_serial.launch.py
 ```
@@ -77,7 +77,7 @@ ros2 launch gps_nmea_navsat_ros2 nmea_serial.launch.py
 
 ```bash
 cd /home/utec/tesis_ws
-source /opt/ros/humble/setup.bash
+source /opt/ros/$ROS_DISTRO/setup.bash
 source install/setup.bash
 ros2 launch gps_nmea_navsat_ros2 nmea_serial.launch.py params_file:=/home/utec/tesis_ws/src/gps_nmea_navsat_ros2/config/params.yaml
 ```
@@ -160,6 +160,19 @@ socat -d -d \
   pty,raw,echo=0,link=/tmp/gps_fake_out
 ```
 
+`socat` debe quedar corriendo en esa terminal: los enlaces `/tmp/gps_viewer_in` y
+`/tmp/gps_fake_out` solo existen mientras está abierto. Si lo cierras, `fake_gps.py`
+falla con `No such file or directory`.
+
+**Alternativa sin socat:** `fake_gps.py` puede crear el puerto virtual por sí mismo.
+En ese caso omite este paso y el 2, y ejecuta:
+
+```bash
+python3 /home/utec/tesis_ws/src/gps_nmea_navsat_ros2/gps_nmea_navsat_ros2/scripts/fake_gps.py --virtual /tmp/gps_viewer_in
+```
+
+Déjalo corriendo y continúa en el paso 3 (el visor o el nodo abren `/tmp/gps_viewer_in`).
+
 ### 2. Enviar sentencias NMEA falsas
 
 ```bash
@@ -182,7 +195,7 @@ python3 /home/utec/tesis_ws/src/gps_nmea_navsat_ros2/gps_nmea_navsat_ros2/script
 
 ```bash
 cd /home/utec/tesis_ws
-source /opt/ros/humble/setup.bash
+source /opt/ros/$ROS_DISTRO/setup.bash
 source install/setup.bash
 ros2 run gps_nmea_navsat_ros2 nmea_serial_node --ros-args -p port:=/tmp/gps_viewer_in
 ```
