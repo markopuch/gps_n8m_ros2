@@ -20,7 +20,20 @@ El nodo `nmea_serial_node` publica estos topics:
 
 ## Dependencias útiles
 
-Para el nodo ROS 2:
+Todas las dependencias declaradas en `package.xml` se instalan con rosdep desde la raíz del
+workspace:
+
+```bash
+rosdep install --from-paths src --ignore-src -y
+```
+
+El visor con mapa también necesita `python3-pil.imagetk`, que rosdep no cubre:
+
+```bash
+sudo apt install python3-pil.imagetk
+```
+
+O, si prefieres instalarlas a mano con apt, para el nodo ROS 2:
 
 ```bash
 sudo apt install ros-$ROS_DISTRO-rclpy ros-$ROS_DISTRO-geometry-msgs ros-$ROS_DISTRO-sensor-msgs python3-serial
@@ -29,7 +42,7 @@ sudo apt install ros-$ROS_DISTRO-rclpy ros-$ROS_DISTRO-geometry-msgs ros-$ROS_DI
 Para los scripts de visualización:
 
 ```bash
-sudo apt install python3-serial python3-requests python3-pil python3-tk socat
+sudo apt install python3-serial python3-requests python3-pil python3-pil.imagetk python3-tk socat
 ```
 
 ## Build con colcon
